@@ -12,6 +12,12 @@ export default function Footer() {
           >
             Start a Project
           </Link>
+          <a
+            href="https://mike-ai-crm.vercel.app"
+            className="text-zinc-600 hover:text-zinc-400 transition-colors text-xs"
+          >
+            Admin
+          </a>
         </div>
       </div>
     </footer>
