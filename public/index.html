@@ -16,9 +16,13 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://www.michaelsoroosh.com/og.jpg">
 <meta name="theme-color" content="#000000">
+<link rel="canonical" href="https://www.michaelsoroosh.com/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"Michael Sorooshian","jobTitle":"Producer and Manager","url":"https://www.michaelsoroosh.com/","email":"mailto:mikesoroosh@gmail.com","alumniOf":{"@type":"CollegeOrUniversity","name":"UCLA"},"sameAs":["https://www.linkedin.com/in/michaelsorooshian/","https://www.instagram.com/dotcomike/"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://www.youtube.com">
+<link rel="preconnect" href="https://www.youtube-nocookie.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE a production company's site: quiet, confident, the frames do the talking
    IDEA the credit block at the end of a music video: artist, title, director, producer
@@ -26,7 +30,7 @@
    COLOUR pure black ground, white ink, grey support, one small red marker
    TYPE Inter Tight 600 display, Inter text
    LAYOUT laptop: cinematic hero with headline bottom-left and credit bottom-right; figures; staggered selected work; how I work; directors; full credits; beyond; contact. phone: image, headline, then one column */
-:root{color-scheme:dark;--bg:#000;--panel:#0e0e10;--panel2:#161619;--line:#1f1f23;--ink:#f3f3f1;--soft:#9a9aa0;--dim:#66666c;--red:#ff4136}
+:root{color-scheme:dark;--bg:#000;--panel:#0e0e10;--panel2:#161619;--line:#1f1f23;--ink:#f3f3f1;--soft:#9a9aa0;--dim:#85858c;--red:#ff4136}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:70px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
@@ -54,12 +58,14 @@ nav a:hover{color:#fff}
 nav .btn{min-height:38px;padding:0 16px;font-size:14px}
 :focus-visible{outline:2px solid #fff;outline-offset:3px}
 .hero{position:relative;background:#000;overflow:hidden}
-.reel{position:relative;width:100%;aspect-ratio:2.14/1;max-height:100svh;min-height:560px}
+.reel{position:relative;isolation:isolate;width:100%;aspect-ratio:2.14/1;max-height:100svh;min-height:560px}
 .reel img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s ease}
 .reel img.on{opacity:1;animation:drift 7s linear both}
 @keyframes drift{from{transform:scale(1.015)}to{transform:scale(1.06)}}
 .reel .vid{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .9s ease;pointer-events:none;background:#000}
-.reel .vid.on{opacity:1}
+.reel .vid.on{opacity:1;z-index:2}
+.reel .vid.out{opacity:1;z-index:1;transition:none}
+.reel:has(.vid.on) img{animation-play-state:paused}
 .reel .vid iframe{position:absolute;left:50%;top:50%;width:var(--vw,100%);height:var(--vh,100%);transform:translate(-50%,-50%) scale(var(--vs,1));border:0;pointer-events:none}
 .hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.6) 0%,rgba(0,0,0,0) 22%,rgba(0,0,0,0) 45%,rgba(0,0,0,.82) 88%,#000 100%),linear-gradient(90deg,rgba(0,0,0,.6) 0%,rgba(0,0,0,0) 55%)}
 .over{position:absolute;inset:auto 0 0 0;z-index:2}
@@ -150,7 +156,7 @@ a.row:hover{background:var(--panel)}
 .bz .st{display:flex;gap:32px;flex-wrap:wrap;margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .bz .st b{display:block;font:600 30px/1 "Inter Tight",sans-serif;letter-spacing:-.03em}
 .bz .st span{font-size:13px;color:var(--soft)}
-.sbl{display:inline-flex;align-items:center;font:italic 400 clamp(40px,3.6vw,52px)/1 "Instrument Serif",Georgia,serif;letter-spacing:-.005em;color:#fff}
+
 .sbl svg{display:block;flex-shrink:0;width:.16em;height:.77em;overflow:visible;transform:translateY(-.03em)}
 .sbl svg:first-child{margin-right:.12em}.sbl svg:last-child{margin-left:.12em}
 .sbl path{stroke:currentColor;stroke-width:1.5;fill:none;vector-effect:non-scaling-stroke}
@@ -390,9 +396,11 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
   const rest = k => { vid[k].p.seekTo(HS[k], true); vid[k].p.pauseVideo(); }; // back to its chosen moment, ready for its turn
   const fit = () => {
     const W = reel.clientWidth, T = reel.clientHeight; if (!W || !T) return;
-    const S = W < 700 ? 1.5 : 1;   // small screens: lay the player out larger and scale it down, so YouTube's own labels shrink
     const M = W < 700 ? 40 : 84;   // px of player pushed past the top and bottom edges, which hides those labels
     const bw = Math.max(W, T * 16 / 9), bh = bw * 9 / 16, z = Math.max(1.06, (T + 2 * M) / bh);
+    // small screens: lay the player out larger and scale it down, so YouTube's own labels shrink.
+    // large sharp screens: lay it out smaller and scale it up, so YouTube streams about 1080p and not 4K, which stutters.
+    const S = W < 700 ? 1.5 : Math.min(1, Math.max(.55, 1920 / (bw * z * (window.devicePixelRatio || 1))));
     reel.style.setProperty('--vw', Math.ceil(bw * z * S) + 'px');
     reel.style.setProperty('--vh', Math.ceil(bh * z * S) + 'px');
     reel.style.setProperty('--vs', String(1 / S));
@@ -400,7 +408,7 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
   const tick = () => {
     if (!BG || away || shown || dead[cur] || !vid[cur] || !since[cur]) return;
     if (wait(cur)) return;
-    shown = true; vid[cur].w.classList.add('on'); arm(SHOW); run(nxt());
+    shown = true; vid[cur].w.classList.add('on'); arm(SHOW); run(nxt()); mk((cur + 2) % H.length);
   };
   const mk = i => {
     if (vid[i] || dead[i] || !window.YT || !YT.Player) return;
@@ -428,6 +436,7 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
   const run = i => { const o = vid[i]; if (!o) mk(i); else if (o.ok) o.p.playVideo(); };
 
   const go = i => {
+    const was = cur, live = shown;
     cur = (i + H.length) % H.length; const v = byId(H[cur]);
     ims.forEach((im, k) => im.classList.toggle('on', k === cur));
     pb.forEach((b, k) => b.classList.toggle('on', k === cur));
@@ -443,6 +452,9 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
     // the video that just left keeps playing while it fades out, then rests
     setTimeout(() => vid.forEach((o, k) => { if (o && o.ok && k !== cur && !((shown || dead[cur]) && k === nxt())) rest(k); }), 1100);
     tick();
+    if (live && shown && was !== cur && vid[was]) {
+      const w = vid[was].w; w.classList.add('out'); setTimeout(() => w.classList.remove('out'), 950);
+    }
   };
   pb.forEach((b, k) => b.addEventListener('click', () => go(k)));
   go(0);
@@ -452,9 +464,10 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
     if (window.ResizeObserver) new ResizeObserver(fit).observe(reel); else window.addEventListener('resize', fit);
     setInterval(tick, 250);
     const was = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => { if (was) was(); if (!away) { run(cur); mk(nxt()); } };
+    window.onYouTubeIframeAPIReady = () => { if (was) was(); if (!away) { run(cur); mk(nxt()); } if (reel.clientWidth >= 700) H.forEach((h, k) => { if (k > 1) setTimeout(() => mk(k), k * 700); }); };
     const boot = () => { const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.async = true; document.head.appendChild(s); };
-    if (document.readyState === 'complete') boot(); else window.addEventListener('load', boot);
+    const first = ims[0]; // start as soon as the first still is up
+    if (first.complete) boot(); else { first.addEventListener('load', boot, {once: true}); first.addEventListener('error', boot, {once: true}); }
     // stop streaming when the hero is off screen or the tab is in the background
     const vis = () => {
       const a = document.hidden || !inView; if (a === away) return; away = a;
@@ -469,11 +482,12 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
   const onScroll = () => nav.classList.toggle('solid', window.scrollY > 30);
   window.addEventListener('scroll', onScroll, {passive: true}); onScroll();
 
+  const GONE = ['_txLRIjLDog']; // no longer on YouTube
   const SEL = ['yvtvUYXDNkQ','yKr563bkO0E','uhE6fwjJJYc'];
   const EMBED = /^https?:$/.test(location.protocol) && !/claude|anthropic/i.test(location.hostname);
   document.getElementById('feat').innerHTML = SEL.map(id => { const v = byId(id); return '<a class="fr" href="' + yt(id) + '" target="_blank" rel="noopener"><div class="im"><img loading="lazy" src="s/' + esc(id) + '.jpg" alt="' + esc(v[2] + ', ' + v[3]) + '"></div><div class="tx"><h3>' + esc(v[2]) + '</h3><h4>' + esc(v[3]) + '</h4><p class="cr">Directed by ' + esc(DIR[v[0]]) + '<br>' + fmt(v[5]) + ' views · ' + esc(v[4].slice(0, 4)) + '</p></div></a>'; }).join('');
 
-  const F = [['all','All',() => true],['nirvan','DotComNirvan',v => ['nirvan','live','nvlog'].includes(v[0])],['cam','Cam Grey',v => ['cam','ddg','camvlog'].includes(v[0])],['tour','Festivals and tours',v => ['live','nvlog','camvlog'].includes(v[0])]];
+  const F = [['all','All',() => true],['nirvan','DotComNirvan',v => ['nirvan','live'].includes(v[0])],['cam','Cam Grey',v => ['cam','ddg'].includes(v[0])],['tour','Festivals and tours',v => ['live','nvlog','camvlog'].includes(v[0])]];
   const tabs = document.getElementById('tabs');
   tabs.innerHTML = F.map((f, i) => '<button type="button" data-f="' + f[0] + '" aria-pressed="' + (i === 0) + '">' + esc(f[1]) + '<span>' + V.filter(f[2]).length + '</span></button>').join('');
   const rows = document.getElementById('rows'), more = document.getElementById('moreBtn'), sort = document.getElementById('sort');
@@ -488,7 +502,8 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
       const meta = [esc(DIR[v[0]]), esc(ROLE[v[0]]), v[4] ? esc(v[4].slice(0, 4)) : '', v[1] ? fmt(v[5]) + ' views' : ''].filter(Boolean).join(' · ');
       const bd = '<div class="bd"><h3>' + esc(v[3]) + '</h3><div class="k">' + esc(v[2]) + '</div><div class="dr">' + meta + '</div></div>';
       return v[1]
-        ? '<a class="yc" href="' + yt(esc(v[1])) + '" target="_blank" rel="noopener" data-id="' + esc(v[1]) + '" aria-label="Play ' + t + '"><div class="pl"><div class="fc"><img loading="lazy" decoding="async" src="t/' + esc(v[1]) + '.jpg" alt=""><span class="pb"></span></div></div>' + bd + '</a>'
+        ? GONE.includes(v[1]) ? '<div class="yc off"><div class="pl"><div class="fc"><img loading="lazy" decoding="async" src="t/' + esc(v[1]) + '.jpg" alt=""></div></div>' + bd + '</div>'
+        : '<a class="yc" href="' + yt(esc(v[1])) + '" target="_blank" rel="noopener" data-id="' + esc(v[1]) + '" aria-label="Play ' + t + '"><div class="pl"><div class="fc"><img loading="lazy" decoding="async" src="t/' + esc(v[1]) + '.jpg" alt=""><span class="pb"></span></div></div>' + bd + '</a>'
         : '<article class="yc"><div class="pl"><div class="nv">Not on YouTube</div></div>' + bd + '</article>';
     }).join('');
     more.hidden = L.length <= 10;
