@@ -58,6 +58,9 @@ nav .btn{min-height:38px;padding:0 16px;font-size:14px}
 .reel img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s ease}
 .reel img.on{opacity:1;animation:drift 7s linear both}
 @keyframes drift{from{transform:scale(1.015)}to{transform:scale(1.06)}}
+.reel .vid{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .9s ease;pointer-events:none;background:#000}
+.reel .vid.on{opacity:1}
+.reel .vid iframe{position:absolute;left:50%;top:50%;width:var(--vw,100%);height:var(--vh,100%);transform:translate(-50%,-50%) scale(var(--vs,1));border:0;pointer-events:none}
 .hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.6) 0%,rgba(0,0,0,0) 22%,rgba(0,0,0,0) 45%,rgba(0,0,0,.82) 88%,#000 100%),linear-gradient(90deg,rgba(0,0,0,.6) 0%,rgba(0,0,0,0) 55%)}
 .over{position:absolute;inset:auto 0 0 0;z-index:2}
 .over .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px 48px;align-items:end;padding-bottom:clamp(32px,4.5vw,64px)}
@@ -356,7 +359,7 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
   const R = ['YEAT','Lil Uzi Vert','Trippie Redd','Rod Wave','Eladio Carrión','DDG','Gunna','Offset','Chief Keef','Rich The Kid','OsamaSon','BabyTron','Lancey Foux','Rob49','LAZER DIM 700','Dave Blunts','Nino Paid','Lil Tony','K Suave','iayze','Summrs','Kankan','Matt Ox'];
   document.getElementById('roll').innerHTML = R.map(r => '<span style="white-space:nowrap">' + esc(r) + '</span>').join('<i>/</i> ');
 
-  const H = ['yvtvUYXDNkQ','yKr563bkO0E','uhE6fwjJJYc'];
+  const H = ['yvtvUYXDNkQ','yKr563bkO0E','xSAcIMcZAcc','uhE6fwjJJYc'];
   const reel = document.getElementById('reel'), prog = document.getElementById('prog');
   reel.innerHTML = H.map((id, i) => '<picture><source media="(max-width: 640px)" srcset="p/' + esc(id) + '.jpg"><img src="c/' + esc(id) + '.jpg" alt=""' + (i ? ' loading="lazy"' : ' fetchpriority="high"') + '></picture>').join('');
   prog.innerHTML = H.map(id => { const v = byId(id); return '<button type="button" aria-label="' + esc(v[2] + ', ' + v[3]) + '"></button>'; }).join('');
@@ -364,6 +367,66 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
   const capA = document.getElementById('capA'), capT = document.getElementById('capT'), capS = document.getElementById('capS');
   let cur = 0, timer = null;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Hero video. The hero videos play muted behind their stills, streamed from YouTube's own player.
+  // A still stays up until its video is really playing, so a slow, blocked or unembeddable video just leaves the still.
+  const HS = [21, 100.4, 71.2, 11.2]; // second each hero video starts at; it shows about 5 seconds later, once settled
+  const HB = [1, 1.45, 1, 1.12]; // brightness: lifts the darker videos so faces read
+  const SHOW = 5000, STILL = 6000; // ms a playing video stays up; ms a still stays up when there is no video
+  const SETTLE = 4700;             // ms a video plays hidden first, so YouTube's play/pause icon has faded before it shows
+  const BG = !reduce && !(navigator.connection || {}).saveData && /^https?:$/.test(location.protocol) && !/claude|anthropic/i.test(location.hostname);
+  const vid = H.map(() => null), since = H.map(() => 0), dead = H.map(() => false);
+  let shown = false, away = false, inView = true;
+  const nxt = () => (cur + 1) % H.length;
+  const wait = i => BG && !dead[i] && since[i] && Date.now() - since[i] < SETTLE; // playing, but not ready to be seen yet
+  const arm = ms => {
+    clearTimeout(timer); if (reduce || away) return;
+    // hold this one until the next video is ready, so clips cut straight into each other
+    timer = setTimeout(() => {
+      if (!shown) { tick(); if (shown) return; } // it became ready just now: show it instead of skipping it
+      if (wait(shown ? nxt() : cur)) arm(150); else go(cur + 1);
+    }, ms);
+  };
+  const rest = k => { vid[k].p.seekTo(HS[k], true); vid[k].p.pauseVideo(); }; // back to its chosen moment, ready for its turn
+  const fit = () => {
+    const W = reel.clientWidth, T = reel.clientHeight; if (!W || !T) return;
+    const S = W < 700 ? 1.5 : 1;   // small screens: lay the player out larger and scale it down, so YouTube's own labels shrink
+    const M = W < 700 ? 40 : 84;   // px of player pushed past the top and bottom edges, which hides those labels
+    const bw = Math.max(W, T * 16 / 9), bh = bw * 9 / 16, z = Math.max(1.06, (T + 2 * M) / bh);
+    reel.style.setProperty('--vw', Math.ceil(bw * z * S) + 'px');
+    reel.style.setProperty('--vh', Math.ceil(bh * z * S) + 'px');
+    reel.style.setProperty('--vs', String(1 / S));
+  };
+  const tick = () => {
+    if (!BG || away || shown || dead[cur] || !vid[cur] || !since[cur]) return;
+    if (wait(cur)) return;
+    shown = true; vid[cur].w.classList.add('on'); arm(SHOW); run(nxt());
+  };
+  const mk = i => {
+    if (vid[i] || dead[i] || !window.YT || !YT.Player) return;
+    const w = document.createElement('div'), d = document.createElement('div');
+    w.className = 'vid'; if (HB[i] !== 1) w.style.filter = 'brightness(' + HB[i] + ')'; w.appendChild(d); reel.appendChild(w);
+    const o = vid[i] = {w, p: null, ok: false};
+    o.p = new YT.Player(d, {
+      host: 'https://www.youtube-nocookie.com', videoId: H[i], width: '100%', height: '100%',
+      playerVars: {autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, playsinline: 1, rel: 0, start: Math.floor(HS[i]), origin: location.origin},
+      events: {
+        onReady: e => {
+          o.ok = true; const f = e.target.getIframe(); f.tabIndex = -1; f.setAttribute('aria-hidden', 'true');
+          e.target.mute();
+          if (!away && (i === cur || (shown && i === nxt()))) e.target.playVideo(); else rest(i);
+        },
+        onStateChange: e => {
+          since[i] = e.data === 1 ? Date.now() : 0;
+          if (e.data === 1) { try { e.target.unloadModule('captions'); } catch (x) {} } // no automatic subtitles
+          if (e.data === 0) { e.target.seekTo(HS[i], true); e.target.playVideo(); }
+        },
+        onError: () => { dead[i] = true; since[i] = 0; vid[i] = null; w.remove(); if (i === cur && shown) { shown = false; arm(STILL); } }
+      }
+    });
+  };
+  const run = i => { const o = vid[i]; if (!o) mk(i); else if (o.ok) o.p.playVideo(); };
+
   const go = i => {
     cur = (i + H.length) % H.length; const v = byId(H[cur]);
     ims.forEach((im, k) => im.classList.toggle('on', k === cur));
@@ -371,10 +434,36 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
     capT.textContent = v[2] + ', "' + v[3] + '"';
     capS.textContent = 'Directed by ' + DIR[v[0]] + ' · ' + fmt(v[5]) + ' views';
     capA.href = yt(v[1]);
+    arm(STILL);
+    if (!BG) return;
+    shown = false;
+    vid.forEach((o, k) => { if (o && k !== cur) o.w.classList.remove('on'); });
+    run(cur); mk(nxt());
+    if (dead[cur]) setTimeout(() => { if (!away && !shown) run(nxt()); }, STILL - SETTLE - 300);
+    // the video that just left keeps playing while it fades out, then rests
+    setTimeout(() => vid.forEach((o, k) => { if (o && o.ok && k !== cur && !((shown || dead[cur]) && k === nxt())) rest(k); }), 1100);
+    tick();
   };
-  const play = () => { clearInterval(timer); if (!reduce) timer = setInterval(() => go(cur + 1), 6000); };
-  pb.forEach((b, k) => b.addEventListener('click', () => { go(k); play(); }));
-  go(0); play();
+  pb.forEach((b, k) => b.addEventListener('click', () => go(k)));
+  go(0);
+
+  if (BG) {
+    fit();
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(reel); else window.addEventListener('resize', fit);
+    setInterval(tick, 250);
+    const was = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { if (was) was(); if (!away) { run(cur); mk(nxt()); } };
+    const boot = () => { const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.async = true; document.head.appendChild(s); };
+    if (document.readyState === 'complete') boot(); else window.addEventListener('load', boot);
+    // stop streaming when the hero is off screen or the tab is in the background
+    const vis = () => {
+      const a = document.hidden || !inView; if (a === away) return; away = a;
+      if (away) { clearTimeout(timer); shown = false; vid.forEach((o, k) => { if (o) { o.w.classList.remove('on'); if (o.ok) rest(k); } }); }
+      else go(cur);
+    };
+    document.addEventListener('visibilitychange', vis);
+    if (window.IntersectionObserver) new IntersectionObserver(es => { inView = es[es.length - 1].isIntersecting; vis(); }, {threshold: .12}).observe(reel);
+  }
 
   const nav = document.getElementById('nav');
   const onScroll = () => nav.classList.toggle('solid', window.scrollY > 30);
