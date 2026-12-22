@@ -390,7 +390,7 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
   let shown = false, away = false, inView = true;
 
   // Opening cuts. YouTube needs about 5 seconds before a video can be shown clean, so quick cuts through the stills
-  // carry the hero until then. If a device blocks autoplay, they slow down and keep going.
+  // carry the hero until then. They run once, end on the first video's own still, and never come back.
   const CUTS = [['c','yKr563bkO0E'],['c','xSAcIMcZAcc'],['c','19Engfz__dc'],['c','uhE6fwjJJYc'],['s','IG6igUGyqoI'],['c','uxzPGl_ci9U'],['s','PqbNKT1OhsY'],['c','yvtvUYXDNkQ']];
   const cap = v => {
     capT.textContent = v[2] + ', "' + v[3] + '"';
@@ -400,17 +400,15 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
   let cutEls = null, cutting = false, cutT = null, cutI = -1, cutFrom = 0;
   const cutStep = () => {
     if (!cutting) return;
-    const ok = cutEls.filter(e => e.complete && e.naturalWidth);
-    if (ok.length > 2) {
-      cutI = (cutI + 1) % cutEls.length; while (!ok.includes(cutEls[cutI])) cutI = (cutI + 1) % cutEls.length;
-      cutEls.forEach((e, k) => e.classList.toggle('on', k === cutI));
-      cap(byId(CUTS[cutI][1]));
-    }
-    cutT = setTimeout(cutStep, Date.now() - cutFrom < 7000 ? 640 : 2200);
+    const last = cutEls.length - 1; let j = cutI + 1;
+    while (j < last && !(cutEls[j].complete && cutEls[j].naturalWidth)) j++; // skip any that have not loaded
+    if (j === last && Date.now() - cutFrom < 3500) { cutT = setTimeout(cutStep, 250); return; }
+    cutI = j; cutEls.forEach((e, k) => e.classList.toggle('on', k === j)); cap(byId(CUTS[j][1]));
+    if (j < last) cutT = setTimeout(cutStep, 640);
   };
   const cutStart = () => {
-    if (reduce || cutting) return;
-    if (!cutEls) cutEls = CUTS.map((c, k) => {
+    if (reduce || cutEls) return;
+    cutEls = CUTS.map((c, k) => {
       const e = new Image(); e.alt = ''; e.className = 'cut' + (k % 2 ? ' alt' : '');
       e.src = (c[0] === 'c' && reel.clientWidth <= 640 ? 'p' : c[0]) + '/' + c[1] + '.jpg'; reel.appendChild(e); return e;
     });
@@ -422,14 +420,21 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
     cap(byId(H[cur]));
   };
 
-  const nxt = () => (cur + 1) % H.length;
+  const LOAD = 12000, HOLD = 15000; // ms to give the first video before moving on; most ms to hold a video for the next one
+  let ever = false, pend = null, held = 0, poke = 0;
+  const nxt = () => { for (let n = 1; n < H.length; n++) { const k = (cur + n) % H.length; if (!dead[k]) return k; } return (cur + 1) % H.length; };
+  const next = () => pend !== null && pend !== cur && !dead[pend] ? pend : nxt();
   const wait = i => BG && !dead[i] && since[i] && Date.now() - since[i] < SETTLE; // playing, but not ready to be seen yet
+  const ready = i => !!vid[i] && !dead[i] && !!since[i] && Date.now() - since[i] >= SETTLE;
   const arm = ms => {
     clearTimeout(timer); if (reduce || away) return;
-    // hold this one until the next video is ready, so clips cut straight into each other
     timer = setTimeout(() => {
-      if (!shown) { tick(); if (shown) return; } // it became ready just now: show it instead of skipping it
-      if (wait(shown ? nxt() : cur)) arm(150); else go(cur + 1);
+      if (!shown) { tick(); if (shown) return; if (wait(cur)) arm(150); else go(nxt()); return; }
+      // a video is up: keep it up until the next one can take over, so no still ever shows between them
+      const k = next();
+      if (ready(k) || Date.now() - held > SHOW + HOLD) { go(k); return; }
+      if (!since[k] && Date.now() - poke > 2000) { poke = Date.now(); run(k); }
+      arm(150);
     }, ms);
   };
   const rest = k => { vid[k].p.seekTo(HS[k], true); vid[k].p.pauseVideo(); }; // back to its chosen moment, ready for its turn
@@ -447,7 +452,7 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
   const tick = () => {
     if (!BG || away || shown || dead[cur] || !vid[cur] || !since[cur]) return;
     if (wait(cur)) return;
-    shown = true; vid[cur].w.classList.add('on'); cutStop(true); arm(SHOW); run(nxt()); mk((cur + 2) % H.length);
+    shown = ever = true; held = poke = Date.now(); vid[cur].w.classList.add('on'); cutStop(true); arm(SHOW); run(nxt()); mk((cur + 2) % H.length);
   };
   const mk = i => {
     if (vid[i] || dead[i] || !window.YT || !YT.Player) return;
@@ -475,25 +480,29 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
   const run = i => { const o = vid[i]; if (!o) mk(i); else if (o.ok) o.p.playVideo(); };
 
   const go = i => {
-    const was = cur, live = shown;
+    const was = cur, live = shown; pend = null; cutStop(false);
     cur = (i + H.length) % H.length; const v = byId(H[cur]);
     ims.forEach((im, k) => im.classList.toggle('on', k === cur));
     pb.forEach((b, k) => b.classList.toggle('on', k === cur));
     if (!cutting) cap(v);
-    arm(STILL);
+    arm(BG && !ever ? LOAD : STILL);
     if (!BG) return;
     shown = false;
     vid.forEach((o, k) => { if (o && k !== cur) o.w.classList.remove('on'); });
     run(cur); mk(nxt());
     if (dead[cur]) setTimeout(() => { if (!away && !shown) run(nxt()); }, STILL - SETTLE - 300);
     // the video that just left keeps playing while it fades out, then rests
-    setTimeout(() => vid.forEach((o, k) => { if (o && o.ok && k !== cur && !((shown || dead[cur]) && k === nxt())) rest(k); }), 1100);
+    setTimeout(() => vid.forEach((o, k) => { if (o && o.ok && k !== cur && k !== pend && !((shown || dead[cur]) && k === nxt())) rest(k); }), 1100);
     tick();
     if (live && shown && was !== cur && vid[was]) {
       const w = vid[was].w; w.classList.add('out'); setTimeout(() => w.classList.remove('out'), 950);
     }
   };
-  pb.forEach((b, k) => b.addEventListener('click', () => { cutStop(false); go(k); }));
+  pb.forEach((b, k) => b.addEventListener('click', () => {
+    if (!shown || dead[k]) { go(k); return; }
+    if (k === cur) return;
+    pend = k; pb.forEach((x, j) => x.classList.toggle('on', j === k)); run(k); arm(150); // the video that is up stays until this one is ready
+  }));
   go(0);
 
   if (BG) {
@@ -506,19 +515,19 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
     const first = ims[0]; // start as soon as the first still is up
     const start = () => { boot(); cutStart(); };
     if (first.complete) start(); else { first.addEventListener('load', start, {once: true}); first.addEventListener('error', start, {once: true}); }
-    // Stop streaming when the hero has been off screen, or the tab in the background, for a while.
-    // Short trips away change nothing, so coming back finds the video still running.
+    // Stop streaming only after a long time away (off screen or in a background tab). Scrolling down and back up,
+    // or a trip to another tab, finds the video still running.
     let awayT = null;
     const leave = () => {
-      away = true; clearTimeout(timer); cutStop(false); shown = false;
+      away = true; clearTimeout(timer); cutStop(false); shown = false; pend = null;
       vid.forEach((o, k) => { if (o) { o.w.classList.remove('on'); if (o.ok) rest(k); } });
     };
     const vis = () => {
       clearTimeout(awayT); awayT = null;
-      if (document.hidden || !inView) { if (!away) awayT = setTimeout(leave, document.hidden ? 300000 : 15000); return; }
-      if (away) { away = false; cutStart(); go(cur); return; }
-      // back quickly: if the browser paused the video meanwhile, bring it back
-      setTimeout(() => { const o = vid[cur]; if (!away && shown && o && o.ok && o.p.getPlayerState && o.p.getPlayerState() === 2) { shown = false; o.w.classList.remove('on'); cutStart(); go(cur); } }, 600);
+      if (document.hidden || !inView) { if (!away) awayT = setTimeout(leave, reel.clientWidth < 700 ? 60000 : 300000); return; }
+      if (away) { away = false; go(cur); return; }
+      // back quickly: if the browser paused the video meanwhile, move to one that is running, or restart it
+      setTimeout(() => { const o = vid[cur]; if (!away && shown && o && o.ok && o.p.getPlayerState && o.p.getPlayerState() === 2) { const k = H.findIndex((h, j) => j !== cur && ready(j)); if (k < 0) { shown = false; o.w.classList.remove('on'); } go(k < 0 ? cur : k); } }, 600);
     };
     document.addEventListener('visibilitychange', vis);
     if (window.IntersectionObserver) new IntersectionObserver(es => { inView = es[es.length - 1].isIntersecting; vis(); }, {threshold: .12}).observe(reel);
