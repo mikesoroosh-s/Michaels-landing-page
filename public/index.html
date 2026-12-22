@@ -441,18 +441,30 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
     vid[cur].w.style.transitionDuration = soon ? '.4s' : '';
     shown = ever = true; held = poke = Date.now(); vid[cur].w.classList.add('on'); arm(SHOW); run(nxt()); mk((cur + 2) % H.length);
   };
+  const box = i => {
+    const w = document.createElement('div'); w.className = 'vid'; if (HB[i] !== 1) w.style.filter = 'brightness(' + HB[i] + ')';
+    w.appendChild(document.createElement('div')); reel.appendChild(w); return w;
+  };
+  // The first player goes into the page at once, so it loads alongside YouTube's script instead of after it.
+  let pre = null;
+  const early = () => {
+    pre = box(0); const f = document.createElement('iframe');
+    f.id = 'hero0'; f.title = 'Background video'; f.allow = 'autoplay; encrypted-media; picture-in-picture'; f.referrerPolicy = 'strict-origin-when-cross-origin';
+    f.src = 'https://www.youtube-nocookie.com/embed/' + H[0] + '?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&playsinline=1&rel=0&start=' + (EARLY ? FIRST : Math.floor(HS[0])) + '&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
+    pre.replaceChildren(f);
+  };
   const mk = i => {
     if (vid[i] || dead[i] || !window.YT || !YT.Player) return;
-    const w = document.createElement('div'), d = document.createElement('div');
-    w.className = 'vid'; if (HB[i] !== 1) w.style.filter = 'brightness(' + HB[i] + ')'; w.appendChild(d); reel.appendChild(w);
+    const w = i === 0 && pre ? pre : box(i), d = w.firstChild;
     const o = vid[i] = {w, p: null, ok: false};
     o.p = new YT.Player(d, {
       host: 'https://www.youtube-nocookie.com', videoId: H[i], width: '100%', height: '100%',
-      playerVars: {autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, playsinline: 1, rel: 0, start: EARLY && i === 0 ? FIRST : Math.floor(HS[i]), origin: location.origin},
+      playerVars: {autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, playsinline: 1, rel: 0, start: Math.floor(HS[i]), origin: location.origin},
       events: {
         onReady: e => {
           o.ok = true; const f = e.target.getIframe(); f.tabIndex = -1; f.setAttribute('aria-hidden', 'true');
           e.target.mute();
+          if (e.target.getPlayerState && e.target.getPlayerState() === 1 && !since[i]) since[i] = Date.now(); // it was already playing
           if (!away && (i === cur || (shown && i === nxt()))) e.target.playVideo(); else rest(i);
         },
         onStateChange: e => {
@@ -460,7 +472,7 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
           if (e.data === 1) { try { e.target.unloadModule('captions'); } catch (x) {} } // no automatic subtitles
           if (e.data === 0) { e.target.seekTo(HS[i], true); e.target.playVideo(); }
         },
-        onError: () => { dead[i] = true; since[i] = 0; vid[i] = null; w.remove(); if (i === cur && shown) { shown = false; arm(STILL); } }
+        onError: () => { dead[i] = true; since[i] = 0; vid[i] = null; w.remove(); if (i === cur) { shown = false; arm(300); } }
       }
     });
   };
@@ -499,8 +511,7 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
     const was = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => { if (was) was(); if (!away) { run(cur); mk(nxt()); } if (reel.clientWidth >= 700) H.forEach((h, k) => { if (k > 1) setTimeout(() => mk(k), k * 700); }); };
     const boot = () => { const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.async = true; document.head.appendChild(s); };
-    const first = ims[0]; // start as soon as the first still is up
-    if (first.complete) boot(); else { first.addEventListener('load', boot, {once: true}); first.addEventListener('error', boot, {once: true}); }
+    early(); boot();
     // Stop streaming only after a long time away (off screen or in a background tab). Scrolling down and back up,
     // or a trip to another tab, finds the video still running.
     let awayT = null;
