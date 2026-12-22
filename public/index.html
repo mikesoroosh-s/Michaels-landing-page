@@ -64,13 +64,10 @@ nav .btn{min-height:38px;padding:0 16px;font-size:14px}
 @keyframes drift{from{transform:scale(1.015)}to{transform:scale(1.06)}}
 .reel .vid{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .9s ease;pointer-events:none;background:#000}
 .reel .vid.on{opacity:1;z-index:2}
-.reel .cut{z-index:1;transition:none}
-.reel .cut.on{opacity:1;animation:cutin 2.4s cubic-bezier(.16,.8,.3,1) both}
-.reel .cut.alt.on{animation-name:cutout}
-@keyframes cutin{from{transform:scale(1.12)}to{transform:scale(1.02)}}
-@keyframes cutout{from{transform:scale(1.02)}to{transform:scale(1.1)}}
+.reel .heal{position:absolute;left:50%;top:50%;z-index:3;width:var(--hb);height:var(--hb);margin:calc(var(--hb)/-2) 0 0 calc(var(--hb)/-2);opacity:0;visibility:hidden;pointer-events:none;-webkit-mask:radial-gradient(circle,#000 var(--hr),transparent calc(var(--hr)*1.45));mask:radial-gradient(circle,#000 var(--hr),transparent calc(var(--hr)*1.45));transition:opacity .5s ease,visibility 0s .5s}
+.reel .heal.on{opacity:1;visibility:visible;transition:none;backdrop-filter:url(#healf) blur(2px)}
 .reel .vid.out{opacity:1;z-index:1;transition:none}
-.reel:has(.vid.on) img:not(.cut){animation-play-state:paused}
+.reel:has(.vid.on) img{animation-play-state:paused}
 .reel .vid iframe{position:absolute;left:50%;top:50%;width:var(--vw,100%);height:var(--vh,100%);transform:translate(-50%,-50%) scale(var(--vs,1));border:0;pointer-events:none}
 .hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.6) 0%,rgba(0,0,0,0) 22%,rgba(0,0,0,0) 45%,rgba(0,0,0,.82) 88%,#000 100%),linear-gradient(90deg,rgba(0,0,0,.6) 0%,rgba(0,0,0,0) 55%)}
 .over{position:absolute;inset:auto 0 0 0;z-index:2}
@@ -389,37 +386,21 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
   const vid = H.map(() => null), since = H.map(() => 0), dead = H.map(() => false);
   let shown = false, away = false, inView = true;
 
-  // Opening cuts. YouTube needs about 5 seconds before a video can be shown clean, so quick cuts through the stills
-  // carry the hero until then. They run once, end on the first video's own still, and never come back.
-  const CUTS = [['c','yKr563bkO0E'],['c','xSAcIMcZAcc'],['c','19Engfz__dc'],['c','uhE6fwjJJYc'],['s','IG6igUGyqoI'],['c','uxzPGl_ci9U'],['s','PqbNKT1OhsY'],['c','yvtvUYXDNkQ']];
   const cap = v => {
     capT.textContent = v[2] + ', "' + v[3] + '"';
     capS.textContent = 'Directed by ' + DIR[v[0]] + ' · ' + fmt(v[5]) + ' views';
     capA.href = yt(v[1]);
   };
-  let cutEls = null, cutting = false, cutT = null, cutI = -1, cutFrom = 0;
-  const cutStep = () => {
-    if (!cutting) return;
-    const last = cutEls.length - 1; let j = cutI + 1;
-    while (j < last && !(cutEls[j].complete && cutEls[j].naturalWidth)) j++; // skip any that have not loaded
-    if (j === last && Date.now() - cutFrom < 3500) { cutT = setTimeout(cutStep, 250); return; }
-    cutI = j; cutEls.forEach((e, k) => e.classList.toggle('on', k === j)); cap(byId(CUTS[j][1]));
-    if (j < last) cutT = setTimeout(cutStep, 640);
-  };
-  const cutStart = () => {
-    if (reduce || cutEls) return;
-    cutEls = CUTS.map((c, k) => {
-      const e = new Image(); e.alt = ''; e.className = 'cut' + (k % 2 ? ' alt' : '');
-      e.src = (c[0] === 'c' && reel.clientWidth <= 640 ? 'p' : c[0]) + '/' + c[1] + '.jpg'; reel.appendChild(e); return e;
-    });
-    cutting = true; cutI = -1; cutFrom = Date.now(); clearTimeout(cutT); cutT = setTimeout(cutStep, 700);
-  };
-  const cutStop = keep => { // keep: leave the last still up while a video fades in over it
-    if (!cutting) return; cutting = false; clearTimeout(cutT);
-    setTimeout(() => { if (!cutting) cutEls.forEach(e => e.classList.remove('on')); }, keep ? 1000 : 0);
-    cap(byId(H[cur]));
-  };
-
+  // YouTube puts one small pause button in the middle of a video for its first few seconds. Chromium browsers can cover
+  // that spot with the picture just below it, so the first video shows the moment it plays. Others wait until it has faded.
+  const EARLY = BG && !!navigator.userAgentData && navigator.userAgentData.brands.some(b => b.brand === 'Chromium');
+  const FIRST = 26; // second the very first video starts at, since it is seen from its first frame
+  let patched = false, heal = null, healOff = null;
+  if (EARLY) {
+    const d = document.createElement('div');
+    d.innerHTML = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="healf" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feOffset dx="0" dy="-90"/></filter></svg><div class="heal"></div>';
+    healOff = d.querySelector('feOffset'); heal = d.lastChild; reel.append(...d.childNodes);
+  }
   const LOAD = 12000, HOLD = 15000; // ms to give the first video before moving on; most ms to hold a video for the next one
   let ever = false, pend = null, held = 0, poke = 0;
   const nxt = () => { for (let n = 1; n < H.length; n++) { const k = (cur + n) % H.length; if (!dead[k]) return k; } return (cur + 1) % H.length; };
@@ -432,8 +413,12 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
       if (!shown) { tick(); if (shown) return; if (wait(cur)) arm(150); else go(nxt()); return; }
       // a video is up: keep it up until the next one can take over, so no still ever shows between them
       const k = next();
-      if (ready(k) || Date.now() - held > SHOW + HOLD) { go(k); return; }
-      if (!since[k] && Date.now() - poke > 2000) { poke = Date.now(); run(k); }
+      if (ready(k)) { go(k); return; }
+      if (Date.now() - held > SHOW + HOLD) { // that one is stuck: keep this video up and try the one after it
+        held = poke = Date.now(); let j = (k + 1) % H.length; if (j === cur || dead[j]) j = (j + 1) % H.length;
+        if (j !== cur && !dead[j]) { pend = j; run(j); }
+      }
+      if (!since[k] && Date.now() - poke > 7000) { poke = Date.now(); run(k); }
       arm(150);
     }, ms);
   };
@@ -448,11 +433,20 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
     reel.style.setProperty('--vw', Math.ceil(bw * z * S) + 'px');
     reel.style.setProperty('--vh', Math.ceil(bh * z * S) + 'px');
     reel.style.setProperty('--vs', String(1 / S));
+    if (heal) { // size the cover to the button, which scales with the player
+      const R = Math.ceil(27 / S) + 4, off = Math.round(R * 2.6);
+      healOff.setAttribute('dy', String(-off)); reel.style.setProperty('--hr', R + 'px'); reel.style.setProperty('--hb', Math.round((R * 1.5 + off + 12) * 2) + 'px');
+    }
   };
   const tick = () => {
-    if (!BG || away || shown || dead[cur] || !vid[cur] || !since[cur]) return;
-    if (wait(cur)) return;
-    shown = ever = true; held = poke = Date.now(); vid[cur].w.classList.add('on'); cutStop(true); arm(SHOW); run(nxt()); mk((cur + 2) % H.length);
+    if (!BG || away) return;
+    if (shown) { if (patched && ready(cur)) { patched = false; heal.classList.remove('on'); } return; }
+    if (dead[cur] || !vid[cur] || !since[cur]) return;
+    const soon = wait(cur);
+    if (soon && !(EARLY && Date.now() - since[cur] > 120)) return;
+    patched = soon; if (heal) heal.classList.toggle('on', soon);
+    vid[cur].w.style.transitionDuration = soon ? '.4s' : '';
+    shown = ever = true; held = poke = Date.now(); vid[cur].w.classList.add('on'); arm(SHOW); run(nxt()); mk((cur + 2) % H.length);
   };
   const mk = i => {
     if (vid[i] || dead[i] || !window.YT || !YT.Player) return;
@@ -461,7 +455,7 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
     const o = vid[i] = {w, p: null, ok: false};
     o.p = new YT.Player(d, {
       host: 'https://www.youtube-nocookie.com', videoId: H[i], width: '100%', height: '100%',
-      playerVars: {autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, playsinline: 1, rel: 0, start: Math.floor(HS[i]), origin: location.origin},
+      playerVars: {autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, playsinline: 1, rel: 0, start: EARLY && i === 0 ? FIRST : Math.floor(HS[i]), origin: location.origin},
       events: {
         onReady: e => {
           o.ok = true; const f = e.target.getIframe(); f.tabIndex = -1; f.setAttribute('aria-hidden', 'true');
@@ -480,14 +474,14 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
   const run = i => { const o = vid[i]; if (!o) mk(i); else if (o.ok) o.p.playVideo(); };
 
   const go = i => {
-    const was = cur, live = shown; pend = null; cutStop(false);
+    const was = cur, live = shown; pend = null;
     cur = (i + H.length) % H.length; const v = byId(H[cur]);
     ims.forEach((im, k) => im.classList.toggle('on', k === cur));
     pb.forEach((b, k) => b.classList.toggle('on', k === cur));
-    if (!cutting) cap(v);
+    cap(v);
     arm(BG && !ever ? LOAD : STILL);
     if (!BG) return;
-    shown = false;
+    shown = patched = false; if (heal) heal.classList.remove('on');
     vid.forEach((o, k) => { if (o && k !== cur) o.w.classList.remove('on'); });
     run(cur); mk(nxt());
     if (dead[cur]) setTimeout(() => { if (!away && !shown) run(nxt()); }, STILL - SETTLE - 300);
@@ -508,19 +502,19 @@ a.yc{color:inherit;text-decoration:none}a.yc:focus-visible{outline:2px solid var
   if (BG) {
     fit();
     if (window.ResizeObserver) new ResizeObserver(fit).observe(reel); else window.addEventListener('resize', fit);
-    setInterval(tick, 250);
+    setInterval(tick, 100);
     const was = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => { if (was) was(); if (!away) { run(cur); mk(nxt()); } if (reel.clientWidth >= 700) H.forEach((h, k) => { if (k > 1) setTimeout(() => mk(k), k * 700); }); };
     const boot = () => { const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.async = true; document.head.appendChild(s); };
     const first = ims[0]; // start as soon as the first still is up
-    const start = () => { boot(); cutStart(); };
-    if (first.complete) start(); else { first.addEventListener('load', start, {once: true}); first.addEventListener('error', start, {once: true}); }
+    if (first.complete) boot(); else { first.addEventListener('load', boot, {once: true}); first.addEventListener('error', boot, {once: true}); }
     // Stop streaming only after a long time away (off screen or in a background tab). Scrolling down and back up,
     // or a trip to another tab, finds the video still running.
     let awayT = null;
     const leave = () => {
-      away = true; clearTimeout(timer); cutStop(false); shown = false; pend = null;
+      away = true; clearTimeout(timer); shown = patched = false; pend = null; if (heal) heal.classList.remove('on');
       vid.forEach((o, k) => { if (o) { o.w.classList.remove('on'); if (o.ok) rest(k); } });
+      if (EARLY && vid[cur] && vid[cur].ok) { vid[cur].p.seekTo(HS[cur] + 4.8, true); vid[cur].p.pauseVideo(); }
     };
     const vis = () => {
       clearTimeout(awayT); awayT = null;
